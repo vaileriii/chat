@@ -1505,7 +1505,7 @@ $('testBtn').onclick=async()=>{
     b.stream=false;
     b.messages=[{role:'user',content:'Ответь одним словом: привет'}];
     if(apiKind(m)==='anthropic'){delete b.system;}
-    else{b.messages.unshift({role:'system',content:''});b.messages=b.messages.filter(m=>m.content!');}
+    else{b.messages.unshift({role:'system',content:''});b.messages=b.messages.filter(m=>m.content');}
     return b;
   })());
   try{
