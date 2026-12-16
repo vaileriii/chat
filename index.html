@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Мой чат с моделью</title>
+<style>
+:root{--bg:#faf7f5;--panel:#fff;--text:#2b2630;--muted:#80778a;--line:#eae3e8;--accent:#8a5cc2;--accent-text:#fff;--user:#f0e8fa;--code:#f4f0f4;--err:#b3364a}
+@media (prefers-color-scheme:dark){:root{--bg:#18151b;--panel:#211d26;--text:#ece7ef;--muted:#9c93a6;--line:#332d3a;--accent:#a57bd9;--accent-text:#17121d;--user:#332a43;--code:#141117;--err:#ff8c9c}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+button.small{font-size:13px;padding:4px 9px;border-radius:8px}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chat{flex:1;overflow-y:auto;padding:16px}
+.wrap{max-width:820px;margin:0 auto}
+.msg{margin-bottom:18px;overflow-wrap:anywhere}
+.msg.user{background:var(--user);border-radius:14px;padding:10px 14px;margin-left:12%}
+.msg.user .body{white-space:pre-wrap}
+.msg.error{border:1px solid var(--err);color:var(--err);border-radius:12px;padding:10px 14px;white-space:pre-wrap}
+.body p:first-child{margin-top:0}.body p:last-child{margin-bottom:0}
+.body pre{background:var(--code);border-radius:10px;padding:12px;overflow-x:auto;margin:6px 0}
+.body code{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.body table{border-collapse:collapse;display:block;overflow-x:auto}
+.body td,.body th{border:1px solid var(--line);padding:4px 9px}
+.body img,.gen img{max-width:100%;border-radius:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px 9px;font-size:13px;max-width:100%}
+.chip img{width:28px;height:28px;object-fit:cover;border-radius:5px}
+.chip button{border:0;background:none;padding:0 2px}
+.file{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 12px;margin:10px 0}
+.file .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.file .name{flex:1;font-weight:600;min-width:120px}
+.file details{margin-top:6px}.file summary{cursor:pointer;color:var(--muted);font-size:13px}
+.file pre{max-height:300px;overflow:auto}
+.tools{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.muted{color:var(--muted);font-size:13px}
+footer{border-top:1px solid var(--line);background:var(--panel);padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#composer{display:flex;gap:8px;align-items:flex-end}
+textarea,input,select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 11px;width:100%}
+#input{resize:none;max-height:200px;flex:1}
+#pending{margin:0 auto 8px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(560px,94vw);max-height:92vh;padding:18px}
+dialog::backdrop{background:#0008}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+label.check{display:flex;gap:8px;align-items:center;font-weight:400}
+label.check input{width:auto}
+.hint{color:var(--muted);font-size:12.5px;margin-top:3px}
+.inline{display:flex;gap:6px}
+#drop{position:fixed;inset:0;display:none;place-items:center;background:#8a5cc244;font-size:20px;font-weight:600;border:3px dashed var(--accent);pointer-events:none;z-index:5}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:10px;display:none;max-width:90vw;z-index:10}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">Мой чат с моделью</h1>
+    <button class="small" id="exportBtn" title="Скачать переписку">Экспорт</button>
+    <button class="small" id="newBtn">Новый чат</button>
+    <button class="small" id="settingsBtn">⚙️ Настройки</button>
+  </header>
+  <main id="chat"><div class="wrap" id="messages"></div></main>
+  <footer>
+    <div class="wrap">
+      <div class="chips" id="pending"></div>
+      <div id="composer">
+        <button id="attachBtn" title="Прикрепить файлы">📎</button>
+        <input type="file" id="fileInput" multiple hidden>
+        <textarea id="input" rows="1" placeholder="Напишите сообщение…"></textarea>
+        <button class="primary" id="sendBtn">Отправить</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<dialog id="settings">
+  <h2 style="margin:0">Подключение</h2>
+  <label for="url">Адрес API (URL)</label>
+  <input id="url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+  <div class="hint">Базовый адрес от вашего поставщика. Обычно заканчивается на /v1.</div>
+  <label for="key">API-ключ</label>
+  <div class="inline"><input id="key" type="password" autocomplete="off" spellcheck="false"><button id="showKey" type="button">👁</button></div>
+  <label class="check"><input type="checkbox" id="remember" checked> Запомнить ключ в этом браузере</label>
+  <div class="hint">На чужом компьютере эту галочку снимите.</div>
+  <label for="model">Название модели</label>
+  <div class="inline"><input id="model" list="models" autocomplete="off" spellcheck="false"><datalist id="models"></datalist><button id="listBtn" type="button">Список</button></div>
+  <label for="format">Формат API</label>
+  <select id="format">
+    <option value="auto">Определить автоматически</option>
+    <option value="openai">OpenAI-совместимый (большинство сервисов)</option>
+    <option value="anthropic">Anthropic (Claude)</option>
+  </select>
+  <label for="system">Инструкция для модели (необязательно)</label>
+  <textarea id="system" rows="3" placeholder="Например: отвечай по-русски"></textarea>
+  <label for="pdfMode">Как отправлять PDF</label>
+  <select id="pdfMode">
+    <option value="text">Извлекать текст (работает почти везде)</option>
+    <option value="native">Целиком (если модель умеет читать PDF)</option>
+  </select>
+  <label for="maxTokens">Максимальная длина ответа в токенах (необязательно)</label>
+  <input id="maxTokens" type="number" min="1" placeholder="по умолчанию">
+  <label class="check"><input type="checkbox" id="stream" checked> Показывать ответ по мере написания</label>
+  <label class="check"><input type="checkbox" id="fileHint" checked> Объяснять модели, как присылать файлы</label>
+  <div id="testResult" class="hint" style="margin-top:10px;white-space:pre-wrap"></div>
+  <div class="tools" style="justify-content:flex-end">
+    <button id="testBtn" type="button">Проверить подключение</button>
+    <button class="primary" id="saveBtn" type="button">Сохранить</button>
+  </div>
+</dialog>
+<div id="drop">Отпустите, чтобы прикрепить</div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
+<script>
+'use strict';
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+const LIBS = {
+  pdfjs:   ['pdfjs-dist@3.11.174/build/pdf.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e'],
+  mammoth: ['mammoth@1.8.0/mammoth.browser.min.js', 'sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y'],
+  xlsx:    ['xlsx@0.18.5/dist/xlsx.full.min.js', 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'],
+  jszip:   ['jszip@3.10.1/dist/jszip.min.js', 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG'],
+  docx:    ['docx@8.5.0/build/index.umd.js', 'sha384-4xaIisuLEy2lo2HkB2C4rEf7v8jbTb2kuogX6TkuEt9feTWKBSFSOzsqNNbV+sKh'],
+  html2pdf:['html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js', 'sha384-aBc0BOllaGWrQx51DYt978St/L7B+21jzNGc4N/jnGD0NxGwj8S/ftRgW0AkXIak']
+};
+const loaded = {};
+function lib(name){
+  return loaded[name] ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = CDN + LIBS[name][0]; s.integrity = LIBS[name][1]; s.crossOrigin = 'anonymous';
+    s.onload = ok;
+    s.onerror = () => { delete loaded[name]; s.remove(); fail(new Error('Не удалось загрузить библиотеку для этого формата. Проверьте интернет.')); };
+    document.head.appendChild(s);
+  });
+}
+
+const FILE_PROMPT = `The user's chat app can turn your reply into downloadable files. Whenever the user asks for a file, or a file is the natural result, put each one in a block fenced with FOUR backticks whose info string is file:NAME, like this:
+\`\`\`\`file:notes.txt
+content
+\`\`\`\`
+Always send the complete file content. Text formats (txt, md, html, css, js, py, json, csv, svg, etc.) are saved as they are. For .docx and .pdf write the content in Markdown; the app converts it. For .xlsx write CSV; to make several sheets, start each with a line "=== Sheet: Name ===". Never claim you attached a file without including such a block.`;
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const button = (label, fn, cls='small') => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
+let history = [], pending = [], controller = null, loadingFiles = 0;
+
+function toast(t){ const x = $('toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(x.t); x.t = setTimeout(() => x.style.display = 'none', 5000); }
+
+/* ---------- настройки и память ---------- */
+const FIELDS = ['url','key','model','format','system','pdfMode','maxTokens'];
+const CHECKS = ['remember','stream','fileHint'];
+function readSettings(){
+  const s = {};
+  FIELDS.forEach(f => s[f] = $(f).value.trim());
+  CHECKS.forEach(f => s[f] = $(f).checked);
+  return s;
+}
+let cfg;
+function saveSettings(){
+  cfg = readSettings();
+  const stored = {...cfg}; if (!cfg.remember) delete stored.key;
+  try { localStorage.setItem('mychat-settings', JSON.stringify(stored)); } catch(e) { toast('Браузер не дал сохранить настройки'); }
+  $('title').textContent = cfg.model || 'Мой чат с моделью';
+}
+function loadSettings(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('mychat-settings')) || {}; } catch(e) {}
+  FIELDS.forEach(f => { if (s[f] != null) $(f).value = s[f]; });
+  CHECKS.forEach(f => { if (s[f] != null) $(f).checked = s[f]; });
+  cfg = readSettings();
+  $('title').textContent = cfg.model || 'Мой чат с моделью';
+}
+function db(){
+  return new Promise((ok, fail) => {
+    const r = indexedDB.open('mychat', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+}
+async function persist(){
+  try { const d = await db(); d.transaction('kv','readwrite').objectStore('kv').put(history, 'history'); } catch(e) {}
+}
+async function restore(){
+  try {
+    const d = await db();
+    const r = d.transaction('kv').objectStore('kv').get('history');
+    history = await new Promise(ok => { r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); });
+  } catch(e) {}
+}
+
+/* ---------- входящие файлы ---------- */
+const readDataUrl = blob => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
+function decodeText(buf){
+  const bytes = new Uint8Array(buf);
+  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(buf);
+  if (bytes.subarray(0, 4000).includes(0)) return null;
+  try { return new TextDecoder('utf-8', {fatal:true}).decode(buf); }
+  catch(e) { return new TextDecoder('windows-1251').decode(buf); }
+}
+async function shrinkImage(file){
+  const url = await readDataUrl(file);
+  if (file.type === 'image/gif') return url;
+  const img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, 2048 / Math.max(img.width, img.height));
+  if (k === 1 && file.size < 3e6 && /png|jpeg|webp/.test(file.type)) return url;
+  const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+async function readPdf(file){
+  await lib('pdfjs');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = CDN + 'pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported:false}).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) {
+    const c = await (await doc.getPage(i)).getTextContent();
+    text += `\n[страница ${i}]\n` + c.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('');
+  }
+  if (text.replace(/\[страница \d+\]|\s/g,'').length > 20) return {text};
+  // скан без текста: превращаем страницы в картинки
+  const pages = [];
+  for (let i = 1; i <= Math.min(doc.numPages, 10); i++) {
+    const p = await doc.getPage(i);
+    const vp = p.getViewport({scale: Math.min(2, 1600 / p.getViewport({scale:1}).width)});
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await p.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+    pages.push(c.toDataURL('image/jpeg', 0.85));
+  }
+  if (doc.numPages > 10) toast('Это скан: отправятся только первые 10 страниц');
+  return {pages};
+}
+/* таблицы читаются в отдельном потоке, чтобы файл не имел доступа к странице */
+async function readSheet(file){
+  const code = `importScripts('${CDN}${LIBS.xlsx[0]}');onmessage=e=>{try{const wb=XLSX.read(e.data,{type:'array'});postMessage({text:wb.SheetNames.map(n=>'=== Sheet: '+n+' ===\\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\\n')})}catch(x){postMessage({error:x.message})}}`;
+  const url = URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
+  const w = new Worker(url);
+  const buf = await file.arrayBuffer();
+  try {
+    return await new Promise((ok, fail) => {
+      w.onmessage = e => e.data.error ? fail(new Error(e.data.error)) : ok(e.data.text);
+      w.onerror = () => fail(new Error('не получилось прочитать таблицу'));
+      w.postMessage(buf);
+    });
+  } finally { w.terminate(); URL.revokeObjectURL(url); }
+}
+async function readZip(file){
+  await lib('jszip');
+  const zip = await JSZip.loadAsync(file);
+  let out = '', skipped = [], total = 0;
+  for (const f of Object.values(zip.files)) {
+    if (f.dir) continue;
+    const t = total < 500000 ? decodeText(await f.async('arraybuffer')) : null;
+    if (t == null) skipped.push(f.name); else { total += t.length; out += `\n--- ${f.name} ---\n${t}\n`; }
+  }
+  if (skipped.length) out += `\n(не прочитаны: ${skipped.join(', ')})`;
+  return out;
+}
+async function parseFile(file){
+  const name = file.name || 'вставка.png', ext = name.split('.').pop().toLowerCase();
+  const base = {name, size: file.size};
+  if (file.size > 20e6) throw new Error('файл больше 20 МБ');
+  if (/^image\/(png|jpeg|gif|webp|bmp)$/.test(file.type)) return {...base, kind:'image', dataUrl: await shrinkImage(file)};
+  if (ext === 'pdf') {
+    if ($('pdfMode').value === 'native') return {...base, kind:'pdf', dataUrl: await readDataUrl(file)};
+    const r = await readPdf(file);
+    return r.pages ? {...base, kind:'scan', pages: r.pages} : {...base, kind:'text', text: r.text};
+  }
+  if (ext === 'docx') { await lib('mammoth'); return {...base, kind:'text', text: (await mammoth.extractRawText({arrayBuffer: await file.arrayBuffer()})).value}; }
+  if (['xlsx','xls','xlsm','ods'].includes(ext)) return {...base, kind:'text', text: await readSheet(file)};
+  if (ext === 'zip') return {...base, kind:'text', text: await readZip(file)};
+  const text = decodeText(await file.arrayBuffer());
+  if (text == null) throw new Error('такой формат прочитать не получается');
+  return {...base, kind:'text', text};
+}
+async function addFiles(list){
+  for (const f of list) {
+    loadingFiles++; renderPending();
+    try { pending.push(await parseFile(f)); }
+    catch(e) { toast(`${f.name}: ${e.message}`); }
+    loadingFiles--; renderPending();
+  }
+}
+function chip(f){
+  const c = el('div','chip');
+  if (f.kind === 'image') { const i = el('img'); i.src = f.dataUrl; i.alt = ''; c.appendChild(i); } else c.append('📄');
+  c.appendChild(el('span', null, f.name));
+  return c;
+}
+function renderPending(){
+  $('pending').replaceChildren(...pending.map((f, i) => { const c = chip(f); c.appendChild(button('✕', () => { pending.splice(i,1); renderPending(); }, '')); return c; }));
+  if (loadingFiles) $('pending').appendChild(el('span','muted','Читаю файл…'));
+}
+
+/* ---------- запросы к API ---------- */
+function apiKind(){
+  if (cfg.format !== 'auto') return cfg.format;
+  return /anthropic\.com|\/messages\/?$/.test(cfg.url) ? 'anthropic' : 'openai';
+}
+function endpoint(what){
+  let u = cfg.url.trim().replace(/\/+$/,'');
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  u = u.replace(/\/(chat\/completions|messages|models)$/,'');
+  const p = new URL(u);
+  if (p.pathname === '/') u += '/v1';
+  const path = what === 'models' ? '/models' : apiKind() === 'anthropic' ? '/messages' : '/chat/completions';
+  return u + path;
+}
+function headers(){
+  const h = {'Content-Type':'application/json'};
+  if (apiKind() === 'anthropic') {
+    h['x-api-key'] = cfg.key; h['anthropic-version'] = '2023-06-01'; h['anthropic-dangerous-direct-browser-access'] = 'true';
+  } else if (cfg.key) h['Authorization'] = 'Bearer ' + cfg.key;
+  return h;
+}
+function userContent(m, anthropic){
+  const parts = [];
+  const image = url => anthropic
+    ? {type:'image', source:{type:'base64', media_type: url.slice(5, url.indexOf(';')), data: url.split(',')[1]}}
+    : {type:'image_url', image_url:{url}};
+  for (const f of m.files || []) {
+    if (f.kind === 'text') parts.push({type:'text', text:`<file name="${f.name}">\n${f.text}\n</file>`});
+    else if (f.kind === 'image') parts.push(image(f.dataUrl));
+    else if (f.kind === 'scan') { parts.push({type:'text', text:`Страницы файла ${f.name}:`}); f.pages.forEach(p => parts.push(image(p))); }
+    else if (f.kind === 'pdf') parts.push(anthropic
+      ? {type:'document', source:{type:'base64', media_type:'application/pdf', data: f.dataUrl.split(',')[1]}}
+      : {type:'file', file:{filename: f.name, file_data: f.dataUrl}});
+  }
+  if (!parts.length) return m.text;
+  if (m.text) parts.push({type:'text', text: m.text});
+  return parts;
+}
+function buildBody(){
+  const anthropic = apiKind() === 'anthropic';
+  const system = [cfg.system, cfg.fileHint ? FILE_PROMPT : ''].filter(Boolean).join('\n\n');
+  const messages = [];
+  for (const m of history) {
+    if (m.role === 'user') {
+      const content = userContent(m, anthropic), last = messages[messages.length-1];
+      if (last && last.role === 'user') { // после оборванного запроса склеиваем два сообщения подряд
+        const arr = c => typeof c === 'string' ? [{type:'text', text:c}] : c;
+        last.content = [...arr(last.content), ...arr(content)];
+      } else messages.push({role:'user', content});
+    } else if (m.role === 'assistant') messages.push({role:'assistant', content: m.text || '(изображение)'});
+  }
+  const body = {model: cfg.model, messages, stream: cfg.stream};
+  const max = parseInt(cfg.maxTokens, 10);
+  if (anthropic) { body.max_tokens = max || 8192; if (system) body.system = system; }
+  else { if (system) messages.unshift({role:'system', content: system}); if (max) body.max_tokens = max; }
+  return body;
+}
+async function httpError(res){
+  let t = await res.text().catch(() => '');
+  try { const j = JSON.parse(t); t = j.error?.message || j.message || t; } catch(e) {}
+  const hint = {401:'Проверьте API-ключ.', 403:'Ключ не даёт доступа (или сервис закрыт для вашего региона).', 404:'Проверьте адрес и название модели.', 413:'Слишком большой файл.', 429:'Превышен лимит или закончился баланс.'}[res.status] || '';
+  return new Error(`Ошибка ${res.status}. ${hint}\n${String(t).slice(0,600)}`);
+}
+function collect(out, c){
+  if (!c) return;
+  if (typeof c.content === 'string') out.text += c.content;
+  else if (Array.isArray(c.content)) for (const p of c.content) {
+    if (p.text) out.text += p.text;
+    if (p.image_url?.url) out.images.push(p.image_url.url);
+    if (p.source?.data) out.images.push(`data:${p.source.media_type};base64,${p.source.data}`);
+  }
+  for (const i of c.images || []) if (i.image_url?.url) out.images.push(i.image_url.url);
+}
+function handleChunk(out, j){
+  if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+  if (j.type === 'content_block_delta') out.text += j.delta.text || '';
+  else if (j.type === 'message_delta') { if (j.delta.stop_reason === 'max_tokens') out.cut = true; }
+  else if (j.type === 'message') { collect(out, j); if (j.stop_reason === 'max_tokens') out.cut = true; }
+  else if (j.choices) { const c = j.choices[0]; collect(out, c?.delta || c?.message); if (c?.finish_reason === 'length') out.cut = true; }
+}
+async function callModel(out, onUpdate, signal){
+  const res = await fetch(endpoint(), {method:'POST', headers: headers(), body: JSON.stringify(buildBody()), signal});
+  if (!res.ok) throw await httpError(res);
+  if (!(res.headers.get('content-type') || '').includes('event-stream')) {
+    let j;
+    try { j = await res.json(); } catch(e) { throw new Error('Сервис ответил не в формате API. Скорее всего, в адресе ошибка.'); }
+    handleChunk(out, j); return;
+  }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const {value, done} = await reader.read();
+    buf += done ? dec.decode() + '\n' : dec.decode(value, {stream:true});
+    const lines = buf.split('\n'); buf = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const d = line.slice(5).trim();
+      if (!d || d === '[DONE]') continue;
+      let j; try { j = JSON.parse(d); } catch(e) { continue; }
+      handleChunk(out, j);
+    }
+    onUpdate();
+    if (done) break;
+  }
+}
+function explain(e){
+  if (e instanceof TypeError) return 'Не получилось связаться с сервисом. Возможные причины:\n• ошибка в адресе или нет интернета;\n• сервис запрещает запросы прямо из браузера (CORS);\n• адрес начинается с http://, а не https://;\n• нужен VPN.\n\n' + e.message;
+  return e.message;
+}
+
+/* ---------- файлы от модели ---------- */
+function splitReply(text){
+  const parts = [], lines = text.split('\n');
+  let plain = [], file = null, inner = null;
+  const flush = () => { if (plain.length) parts.push({text: plain.join('\n')}); plain = []; };
+  for (const line of lines) {
+    if (file) {
+      const t = line.trim();
+      if (t.startsWith(file.fence) && !t.replaceAll(file.fence[0],'')) { parts.push(file); file = null; }
+      else file.lines.push(line);
+      continue;
+    }
+    const m = line.match(/^\s{0,3}(`{3,}|~{3,})\s*file:\s*(.+?)\s*$/i);
+    if (m && !inner) { flush(); file = {fence: m[1], name: m[2], lines: []}; continue; }
+    const f = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (f) { if (!inner) inner = f[1]; else if (line.trim().startsWith(inner) && !line.trim().replaceAll(inner[0],'')) inner = null; }
+    plain.push(line);
+  }
+  flush();
+  if (file) { file.open = true; parts.push(file); }
+  return parts;
+}
+const cleanName = n => n.replace(/;base64$/i,'').replace(/[\\/:*?"<>|]+/g,'_').replace(/^\.+/,'') || 'file.txt';
+function save(blob, name){
+  const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+function markdown(text){
+  const box = el('div');
+  // разбираем в «неактивном» фрагменте, чтобы ничего не загрузилось до проверки
+  const frag = DOMPurify.sanitize(marked.parse(text, {breaks:true}), {RETURN_DOM_FRAGMENT:true, FORBID_TAGS:['style','form','input','button','textarea','select','video','audio','source','svg','math','picture'], FORBID_ATTR:['style','srcset','background','poster']});
+  frag.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  // внешние картинки не загружаем сами: так через них нельзя ничего отправить наружу
+  frag.querySelectorAll('img').forEach(i => {
+    const src = i.getAttribute('src') || '';
+    if (src.startsWith('data:image/')) return;
+    const a = el('a', null, '🖼 ' + (i.alt || 'картинка по ссылке')); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    i.replaceWith(a);
+  });
+  box.append(frag);
+  return box;
+}
+async function toDocx(text){
+  await lib('docx');
+  const D = docx;
+  const unescape = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
+  const runs = (tokens, style={}) => (tokens || []).flatMap(t => {
+    if (t.type === 'strong') return runs(t.tokens, {...style, bold:true});
+    if (t.type === 'em') return runs(t.tokens, {...style, italics:true});
+    if (t.type === 'del') return runs(t.tokens, {...style, strike:true});
+    if (t.type === 'br') return [new D.TextRun({break:1})];
+    if (t.tokens) return runs(t.tokens, style);
+    if (t.type === 'codespan') return [new D.TextRun({text: unescape(t.text), font:'Consolas', ...style})];
+    return [new D.TextRun({text: unescape(t.text || '').replace(/\n/g,' '), ...style})];
+  });
+  const H = [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4, D.HeadingLevel.HEADING_5, D.HeadingLevel.HEADING_6];
+  const blocks = (tokens, level=0, extra={}) => tokens.flatMap(t => {
+    if (t.type === 'heading') return [new D.Paragraph({heading: H[t.depth-1], children: runs(t.tokens)})];
+    if (t.type === 'paragraph' || t.type === 'text') return [new D.Paragraph({children: runs(t.tokens || [t]), spacing:{after:120}, ...extra})];
+    if (t.type === 'code') return t.text.split('\n').map(l => new D.Paragraph({children:[new D.TextRun({text:l, font:'Consolas'})]}));
+    if (t.type === 'blockquote') return blocks(t.tokens, level, {indent:{left:720}});
+    if (t.type === 'hr') return [new D.Paragraph({border:{bottom:{style:D.BorderStyle.SINGLE, size:6}}})];
+    if (t.type === 'list') return t.items.flatMap((item, i) => {
+      const inline = item.tokens.filter(x => x.type === 'text' || x.type === 'paragraph');
+      const rest = item.tokens.filter(x => !inline.includes(x));
+      const lead = t.ordered ? [new D.TextRun((Number(t.start || 1) + i) + '. ')] : [];
+      const props = t.ordered ? {indent:{left: 360*(level+1)}} : {bullet:{level}};
+      return [new D.Paragraph({...props, children:[...lead, ...inline.flatMap(x => runs(x.tokens || [x]))]}), ...blocks(rest, level+1)];
+    });
+    if (t.type === 'table') {
+      const row = (cells, bold) => new D.TableRow({children: cells.map(c => new D.TableCell({children:[new D.Paragraph({children: runs(c.tokens, bold ? {bold:true} : {})})]}))});
+      return [new D.Table({width:{size:100, type:D.WidthType.PERCENTAGE}, rows:[row(t.header, true), ...t.rows.map(r => row(r))]})];
+    }
+    if (t.type === 'html') return [new D.Paragraph(t.text)];
+    return [];
+  });
+  return D.Packer.toBlob(new D.Document({styles:{default:{document:{run:{font:'Calibri', size:22}}}}, sections:[{children: blocks(marked.lexer(text))}]}));
+}
+async function toXlsx(text){
+  await lib('xlsx');
+  const wb = XLSX.utils.book_new();
+  const chunks = text.split(/^=== *Sheet: *(.*?) *===\s*$/m);
+  const sheets = chunks.length === 1 ? [['Лист1', chunks[0]]] : [];
+  for (let i = 1; i < chunks.length; i += 2) sheets.push([chunks[i], chunks[i+1]]);
+  sheets.forEach(([name, csv], i) => {
+    const ws = XLSX.read(csv.trim(), {type:'string'}).Sheets.Sheet1;
+    let n = name.replace(/[\[\]:*?\/\\]/g,' ').slice(0,28) || 'Лист';
+    while (wb.SheetNames.includes(n)) n = n.slice(0,27) + i;
+    XLSX.utils.book_append_sheet(wb, ws, n);
+  });
+  return new Blob([XLSX.write(wb, {type:'array', bookType:'xlsx'})]);
+}
+async function toPdf(text){
+  await lib('html2pdf');
+  const box = markdown(text);
+  box.style.cssText = 'color:#000;background:#fff;font:13px/1.5 Arial,sans-serif;width:700px';
+  const css = el('style', null, 'table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 7px}pre{white-space:pre-wrap}img{max-width:100%}');
+  box.prepend(css);
+  return html2pdf().set({margin:12, html2canvas:{scale:2}, jsPDF:{unit:'mm', format:'a4'}, pagebreak:{mode:['css','legacy'], avoid:['p','li','tr','h1','h2','h3']}}).from(box).outputPdf('blob');
+}
+async function makeFile(part){
+  const name = cleanName(part.name), ext = name.split('.').pop().toLowerCase(), text = part.lines.join('\n') + '\n';
+  if (/;base64$/i.test(part.name)) return new Blob([Uint8Array.from(atob(text.replace(/\s/g,'')), c => c.charCodeAt(0))]);
+  if (ext === 'docx') return toDocx(text);
+  if (ext === 'xlsx') return toXlsx(text);
+  if (ext === 'pdf') return toPdf(text);
+  return new Blob([(ext === 'csv' ? '﻿' : '') + text], {type:'text/plain;charset=utf-8'});
+}
+function fileCard(part){
+  const card = el('div','file'), row = el('div','row');
+  row.appendChild(el('span','name','📄 ' + cleanName(part.name)));
+  if (part.open) row.appendChild(el('span','muted', controller ? 'пишется…' : 'файл оборван'));
+  if (!part.open || !controller) row.appendChild(button('Скачать', async e => {
+    const b = e.target; b.disabled = true;
+    try { save(await makeFile(part), cleanName(part.name)); } catch(x) { toast('Не получилось собрать файл: ' + x.message); }
+    b.disabled = false;
+  }, 'small primary'));
+  const d = el('details'), pre = el('pre'); pre.appendChild(el('code', null, part.lines.join('\n')));
+  d.append(el('summary', null, 'Посмотреть содержимое'), pre);
+  card.append(row, d);
+  return card;
+}
+async function downloadAll(files){
+  try {
+    await lib('jszip');
+    const zip = new JSZip(), used = new Set();
+    for (const f of files) {
+      let n = cleanName(f.name), i = 2;
+      while (used.has(n)) n = `${i++}_${cleanName(f.name)}`;
+      used.add(n); zip.file(n, await makeFile(f));
+    }
+    save(await zip.generateAsync({type:'blob'}), 'files.zip');
+  } catch(e) { toast('Не получилось собрать архив: ' + e.message); }
+}
+
+/* ---------- отрисовка ---------- */
+function renderMessage(m, live){
+  const box = el('div', 'msg ' + m.role);
+  if (m.role === 'error') { box.textContent = m.text; return box; }
+  const body = el('div','body');
+  if (m.role === 'user') {
+    body.textContent = m.text;
+    box.appendChild(body);
+    if (m.files?.length) { const c = el('div','chips'); c.append(...m.files.map(chip)); box.appendChild(c); }
+    return box;
+  }
+  const parts = splitReply(m.text);
+  for (const p of parts) body.appendChild(p.lines ? fileCard(p) : markdown(p.text));
+  body.querySelectorAll(':not(.file) > pre').forEach(pre => {
+    const code = pre.textContent, lang = pre.querySelector('code')?.className.match(/language-(\w+)/)?.[1];
+    const ext = {python:'py', javascript:'js', typescript:'ts', markdown:'md', bash:'sh', shell:'sh'}[lang] || lang || 'txt';
+    const t = el('div','tools');
+    t.append(button('Копировать', () => navigator.clipboard.writeText(code).then(() => toast('Скопировано'))), button('Скачать как .' + ext, () => save(new Blob([code]), 'code.' + ext)));
+    pre.after(t);
+  });
+  box.appendChild(body);
+  for (const [i, src] of (m.images || []).entries()) {
+    const g = el('div','gen');
+    if (src.startsWith('data:image/')) {
+      const img = el('img'); img.src = src; img.alt = 'картинка от модели';
+      const ext = src.slice(11, src.indexOf(';'));
+      g.append(img, button('Скачать', async () => save(await (await fetch(src)).blob(), `image-${i+1}.${ext}`)));
+    } else if (/^https:\/\//.test(src)) { const a = el('a', null, '🖼 Открыть картинку'); a.href = src; a.target = '_blank'; a.rel = 'noopener noreferrer'; g.appendChild(a); }
+    box.appendChild(g);
+  }
+  if (live) { if (!m.text && !m.images?.length) body.appendChild(el('span','muted','Думает…')); return box; }
+  if (m.cut) box.appendChild(el('div','muted','Ответ упёрся в ограничение длины. Напишите «продолжай» или увеличьте лимит в настройках.'));
+  const t = el('div','tools');
+  t.appendChild(button('Копировать', () => navigator.clipboard.writeText(m.text).then(() => toast('Скопировано'))));
+  if (m.text) t.appendChild(button('Ответ в .docx', async () => { try { save(await toDocx(m.text), 'answer.docx'); } catch(e) { toast(e.message); } }));
+  const files = parts.filter(p => p.lines);
+  if (files.length > 1) t.appendChild(button('Все файлы в .zip', () => downloadAll(files)));
+  box.appendChild(t);
+  return box;
+}
+function scrollDown(){ $('chat').scrollTop = $('chat').scrollHeight; }
+function render(){
+  const box = $('messages');
+  box.replaceChildren(...history.map(m => renderMessage(m)));
+  if (!history.length) box.appendChild(el('p','muted','Привет! Откройте ⚙️ Настройки, вставьте адрес, ключ и название модели. Файлы можно прикреплять скрепкой, перетаскивать сюда или вставлять из буфера.'));
+  const last = history[history.length-1];
+  if (!controller && last && (last.role === 'assistant' || last.role === 'error' || last.role === 'user'))
+    box.appendChild(button('↻ Повторить ответ', () => { while (history.length && history[history.length-1].role !== 'user') history.pop(); respond(); }));
+  scrollDown();
+}
+
+/* ---------- отправка ---------- */
+async function respond(){
+  controller = new AbortController();
+  const ctl = controller, chat = history;
+  $('sendBtn').textContent = 'Стоп';
+  render();
+  const out = {role:'assistant', text:'', images:[]};
+  let node = renderMessage(out, true), timer = null, failure = null;
+  $('messages').appendChild(node); scrollDown();
+  const redraw = () => { if (chat !== history) return; const near = $('chat').scrollHeight - $('chat').scrollTop - $('chat').clientHeight < 120; const n = renderMessage(out, true); node.replaceWith(n); node = n; if (near) scrollDown(); };
+  try {
+    await callModel(out, () => { timer ||= setTimeout(() => { timer = null; if (controller === ctl) redraw(); }, 120); }, ctl.signal);
+    if (!out.text && !out.images.length) failure = 'Модель прислала пустой ответ.';
+  } catch(e) { if (e.name !== 'AbortError') failure = explain(e); }
+  clearTimeout(timer);
+  controller = null;
+  $('sendBtn').textContent = 'Отправить';
+  if (chat !== history) return;
+  if (out.text || out.images.length) history.push(out);
+  if (failure) history.push({role:'error', text: failure});
+  await persist();
+  const pos = $('chat').scrollTop;
+  render();
+  $('chat').scrollTop = pos;
+}
+function send(){
+  if (controller) return controller.abort();
+  const text = $('input').value.trim();
+  if (loadingFiles) return toast('Подождите, файл ещё читается');
+  if (!text && !pending.length) return;
+  if (!cfg.url || !cfg.model) { $('settings').showModal(); return toast('Сначала укажите адрес и модель'); }
+  history = history.filter(m => m.role !== 'error');
+  history.push({role:'user', text, files: pending});
+  pending = []; renderPending();
+  $('input').value = ''; $('input').style.height = 'auto';
+  persist(); respond();
+}
+
+/* ---------- кнопки ---------- */
+$('sendBtn').onclick = send;
+$('input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); if (!controller) send(); }
+});
+$('input').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 2 + 'px'; });
+$('input').addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
+$('attachBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+let depth = 0;
+const hasFiles = e => e.dataTransfer?.types.includes('Files');
+addEventListener('dragenter', e => { if (hasFiles(e)) { depth++; $('drop').style.display = 'grid'; } });
+addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('drop').style.display = 'none'; } });
+addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (hasFiles(e)) { e.preventDefault(); depth = 0; $('drop').style.display = 'none'; addFiles([...e.dataTransfer.files]); } });
+
+$('settingsBtn').onclick = () => { $('testResult').textContent = ''; $('settings').showModal(); };
+$('settings').addEventListener('close', saveSettings);
+$('saveBtn').onclick = () => $('settings').close();
+$('showKey').onclick = () => $('key').type = $('key').type === 'password' ? 'text' : 'password';
+$('listBtn').onclick = async () => {
+  saveSettings(); $('testResult').textContent = 'Загружаю список…';
+  try {
+    const res = await fetch(endpoint('models'), {headers: headers()});
+    if (!res.ok) throw await httpError(res);
+    const j = await res.json(), ids = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+    $('models').replaceChildren(...ids.map(id => { const o = el('option'); o.value = id; return o; }));
+    $('testResult').textContent = ids.length ? `Найдено моделей: ${ids.length}. Сотрите поле «Название модели» и выберите из списка.` : 'Сервис не прислал список, впишите название вручную.';
+  } catch(e) { $('testResult').textContent = explain(e); }
+};
+$('testBtn').onclick = async () => {
+  saveSettings();
+  if (!cfg.url || !cfg.model) return $('testResult').textContent = 'Заполните адрес и название модели.';
+  $('testResult').textContent = 'Проверяю…';
+  const real = history, realStream = cfg.stream, realHint = cfg.fileHint;
+  history = [{role:'user', text:'Ответь одним словом: привет'}]; cfg.stream = false; cfg.fileHint = false;
+  const body = JSON.stringify(buildBody()), url = endpoint(), h = headers();
+  history = real; cfg.stream = realStream; cfg.fileHint = realHint;
+  try {
+    const res = await fetch(url, {method:'POST', headers: h, body});
+    if (!res.ok) throw await httpError(res);
+    const out = {text:'', images:[]}; handleChunk(out, await res.json());
+    $('testResult').textContent = '✅ Всё работает! Модель ответила: ' + (out.text || '(без текста)').slice(0,200);
+  } catch(e) { $('testResult').textContent = '❌ ' + explain(e); }
+};
+$('newBtn').onclick = () => {
+  if (history.length && !confirm('Начать новый чат? Текущая переписка удалится из браузера.')) return;
+  controller?.abort(); history = []; pending = []; renderPending(); persist(); render();
+};
+$('exportBtn').onclick = () => {
+  if (!history.length) return toast('Переписка пока пустая');
+  const md = history.filter(m => m.role !== 'error').map(m => `## ${m.role === 'user' ? 'Я' : 'Модель'}\n\n${m.text}${m.files?.length ? '\n\n(файлы: ' + m.files.map(f => f.name).join(', ') + ')' : ''}`).join('\n\n');
+  save(new Blob([md], {type:'text/markdown;charset=utf-8'}), 'chat.md');
+};
+
+loadSettings();
+restore().then(() => { render(); if (!cfg.url) $('settings').showModal(); });
+</script>
+</body>
+</html>
